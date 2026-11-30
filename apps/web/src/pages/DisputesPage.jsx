@@ -1,8 +1,9 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useCallback, useEffect } from "react";
 import {
   Scale,
   AlertCircle,
   RefreshCw,
+  CheckCircle2,
   MessageSquare,
   User,
   Store,
@@ -40,7 +41,7 @@ function useDisputes() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  const fetch = async () => {
+  const loadDisputes = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
@@ -52,15 +53,13 @@ function useDisputes() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  const [init, setInit] = useState(false);
-  if (!init) {
-    setInit(true);
-    fetch();
-  }
+  useEffect(() => {
+    loadDisputes();
+  }, [loadDisputes]);
 
-  return { data, loading, error, refetch: fetch };
+  return { data, loading, error, refetch: loadDisputes };
 }
 
 // ── Constants ─────────────────────────────────────────────────────────────────
