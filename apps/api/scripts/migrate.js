@@ -144,3 +144,10 @@ runMigrations().catch((err) => {
   console.error("Migration failed:", err);
   process.exit(1);
 });
+  "052_add_establishment_on_behalf_disputes.sql",
+  "053_audit_logs_update_guard.sql",
+  "054_add_establishment_contact_person.sql",
+  "055_create_establishment_callback_requests.sql",
+  "056_add_offline_scan_replay_columns.sql",
+  "057_add_fraud_report_received_notification.sql",
+  "058_dispute_claims_and_status_log.sql",
