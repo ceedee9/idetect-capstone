@@ -87,6 +87,13 @@ const MIGRATIONS = [
   "049_staff_alert_event_triggers.sql",
   "050_add_beneficiary_notes.sql",
   "051_create_audit_log_archive.sql",
+  "052_add_establishment_on_behalf_disputes.sql",
+  "053_audit_logs_update_guard.sql",
+  "054_add_establishment_contact_person.sql",
+  "055_create_establishment_callback_requests.sql",
+  "056_add_offline_scan_replay_columns.sql",
+  "057_add_fraud_report_received_notification.sql",
+  "058_dispute_claims_and_status_log.sql",
   "059_add_session_version_to_beneficiary_accounts.sql",
 ];
 
@@ -144,10 +151,3 @@ runMigrations().catch((err) => {
   console.error("Migration failed:", err);
   process.exit(1);
 });
-  "052_add_establishment_on_behalf_disputes.sql",
-  "053_audit_logs_update_guard.sql",
-  "054_add_establishment_contact_person.sql",
-  "055_create_establishment_callback_requests.sql",
-  "056_add_offline_scan_replay_columns.sql",
-  "057_add_fraud_report_received_notification.sql",
-  "058_dispute_claims_and_status_log.sql",
