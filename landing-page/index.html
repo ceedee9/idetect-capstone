@@ -149,6 +149,18 @@
       line-height: 1.65;
       margin: 0 0 26px;
     }
+    .app-status-note {
+      max-width: 520px;
+      margin: 0 0 20px;
+      padding: 12px 14px;
+      border-left: 3px solid var(--red);
+      border-radius: 8px;
+      background: rgba(255,255,255,.06);
+      color: var(--white);
+      font-size: 14px;
+      font-weight: 700;
+      line-height: 1.5;
+    }
 
     .hero-actions { display: flex; gap: 12px; flex-wrap: wrap; }
     .primary-button, .secondary-button {
@@ -395,12 +407,16 @@
   <main id="top">
     <section class="hero" id="top">
       <div class="hero-copy">
-        <div class="eyebrow">Official iDETECT Apps</div>
+        <div class="eyebrow">Download iDETECT Apps</div>
         <h1>Fair discounts start with a trusted check.</h1>
         <p>
           Scan a Senior Citizen or PWD ID and check it against the registry in one app.
           Beneficiaries can follow their ID's status, get notified when it's used,
           and dispute mistakes.
+        </p>
+        <p class="app-status-note">
+          These APKs are for handover and evaluation only. They are not approved for
+          office use; do not use them with live records.
         </p>
         <div class="hero-actions">
           <a class="primary-button" href="#apps">View Applications</a>
@@ -420,6 +436,10 @@
           <h2>Get the right app</h2>
         </div>
       </div>
+      <p class="app-status-note">
+        Handover and evaluation only: these APKs are not approved for office use
+        and must not be used with live records.
+      </p>
 
       <div class="app-grid">
         <article class="app-card top-card">
@@ -514,7 +534,9 @@
               iDETECT is a student capstone prototype. It was tested with test records
               from consenting volunteers, not official OSCA or PDAO data, and it is
               not an official application of the City Government of Valenzuela or any
-              of its offices. Results support staff judgment. They do not authorize
+              of its offices. The downloadable APKs are for handover and evaluation
+              only; they are not approved for office use and must not be used with
+              live records. Results support staff judgment. They do not authorize
               denying a discount or confiscating an ID. Establishments should keep
               honoring discounts when an ID cannot be verified.
             </p>
