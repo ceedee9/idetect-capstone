@@ -594,11 +594,15 @@ router.patch(
   requireRole(["osca_admin", "pdao_admin"]),
   [body("staff_notes").optional().isString().trim()],
   async (req, res, next) => {
+    let client;
     try {
       const errors = validationResult(req);
       if (!errors.isEmpty()) {
         return res.status(400).json({ errors: errors.array() });
       }
+
+      client = await pool.connect();
+      await client.query("BEGIN");
 
       const { id } = req.params;
       const { staff_notes } = req.body;
@@ -612,8 +616,10 @@ router.patch(
       };
       const allowedType = typeMap[req.user.role];
 
-      const flagResult = await pool.query(
-        `SELECT * FROM fraud_flags WHERE id = $1 AND beneficiary_type = $2`,
+      const flagResult = await client.query(
+        `SELECT * FROM fraud_flags
+         WHERE id = $1 AND beneficiary_type = $2
+         FOR UPDATE`,
         [id, allowedType],
       );
       if (!flagResult.rows.length) throw createError(404, "Flag not found");
@@ -627,7 +633,7 @@ router.patch(
       }
 
       // Reopen flag as dismissed (the dispute resolved it)
-      await pool.query(
+      await client.query(
         `UPDATE fraud_flags
          SET flag_status = 'dismissed',
              staff_notes = COALESCE($1, staff_notes),
@@ -644,14 +650,14 @@ router.patch(
       );
 
       // Restore beneficiary to active
-      await pool.query(
+      await client.query(
         `UPDATE beneficiaries
          SET status = 'active', status_reason = NULL, updated_by = $1
          WHERE id = $2`,
         [req.user.id, flag.beneficiary_id],
       );
 
-      await pool.query(
+      await client.query(
         `INSERT INTO audit_logs (user_id, action, target_table, target_id, metadata)
          VALUES ($1, 'flag_restored', 'beneficiaries', $2, $3)`,
         [
@@ -661,12 +667,16 @@ router.patch(
         ],
       );
 
+      await client.query("COMMIT");
       res.json({
         message:
           "Beneficiary status restored to active. Future verifications of this ID will return VALID (if the ID is not expired).",
       });
     } catch (err) {
+      if (client) await client.query("ROLLBACK").catch(() => {});
       next(err);
+    } finally {
+      client?.release();
     }
   },
 );

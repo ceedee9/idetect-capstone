@@ -286,7 +286,12 @@ export default function FraudFlagsPage() {
       setNotes("");
       await refetch();
     } catch (err) {
-      setActionError(err.response?.data?.message || "Action failed.");
+      setActionError(
+        err.response?.data?.error ||
+          err.response?.data?.message ||
+          err.response?.data?.detail ||
+          "Action failed.",
+      );
     } finally {
       setActionLoading(false);
     }
