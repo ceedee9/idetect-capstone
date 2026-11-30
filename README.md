@@ -24,7 +24,7 @@ the current hosting administrators before making operational decisions.
 | `lib/` | Flutter establishment/client application |
 | `apps/beneficiary/` | Flutter beneficiary application |
 | `database/` | Database reference material and migrations |
-| `documentation/` | User, deployment, data, and system handover documentation |
+| `documentation/` | Current user, deployment, database, and software-maintenance references |
 
 Earlier per-office web portals are retained under `archive/legacy-web-portals/`
 for reference; they are not the unified staff portal.
