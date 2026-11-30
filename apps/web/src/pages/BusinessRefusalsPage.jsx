@@ -399,6 +399,7 @@ export default function BusinessRefusalsPage() {
 
       {modal && (
         <ConfirmModal
+          open={Boolean(modal)}
           title={
             modal.action === "acknowledge"
               ? "Acknowledge Report"
