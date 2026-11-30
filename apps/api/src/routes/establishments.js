@@ -1101,6 +1101,9 @@ router.delete(
   authenticate,
   requireRole("bplo_admin"),
   async (req, res, next) => {
+    let client;
+    let transactionStarted = false;
+
     try {
       const errors = validationResult(req);
       if (!errors.isEmpty())
@@ -1108,9 +1111,12 @@ router.delete(
 
       const { id } = req.params;
 
-      // Fetch before delete to confirm it's revoked and capture metadata
-      const existing = await pool.query(
-        "SELECT id, business_name, status FROM establishments WHERE id = $1",
+      client = await pool.connect();
+      await client.query("BEGIN");
+      transactionStarted = true;
+
+      const existing = await client.query(
+        "SELECT id, business_name, status FROM establishments WHERE id = $1 FOR UPDATE",
         [id],
       );
 
@@ -1123,34 +1129,59 @@ router.delete(
           "Only revoked establishments can be deleted. Revoke it first.",
         );
 
-      // Log deletion before deleting (fire-and-forget to avoid enum errors blocking delete)
-      pool
-        .query(
-          `INSERT INTO audit_logs (user_id, action, target_table, target_id, metadata)
-         VALUES ($1, 'establishment_deleted', 'establishments', $2, $3)`,
-          [
-            req.user.id,
-            id,
-            JSON.stringify({
-              business_name: existing.rows[0].business_name,
-              deleted_by: req.user.id,
-            }),
-          ],
-        )
-        .catch((err) =>
-          console.error(
-            "[AUDIT] establishment_deleted log failed:",
-            err.message,
-          ),
-        );
+      const deleted = await client.query(
+        "DELETE FROM establishments WHERE id = $1 RETURNING id",
+        [id],
+      );
+      if (!deleted.rowCount)
+        throw createError(404, "Establishment not found");
 
-      await pool.query("DELETE FROM establishments WHERE id = $1", [id]);
+      await client.query(
+        `INSERT INTO audit_logs (user_id, action, target_table, target_id, metadata)
+         VALUES ($1, 'establishment_deleted', 'establishments', $2, $3)`,
+        [
+          req.user.id,
+          id,
+          JSON.stringify({
+            business_name: existing.rows[0].business_name,
+            deleted_by: req.user.id,
+          }),
+        ],
+      );
+
+      await client.query("COMMIT");
+      transactionStarted = false;
 
       res.json({
         message: `"${existing.rows[0].business_name}" has been permanently deleted.`,
       });
     } catch (err) {
-      next(err);
+      let failure = err;
+
+      if (client && transactionStarted) {
+        try {
+          await client.query("ROLLBACK");
+        } catch (rollbackError) {
+          console.error(
+            "[ESTABLISHMENT DELETE] rollback failed:",
+            rollbackError.message,
+          );
+          client.release(rollbackError);
+          client = null;
+          failure = rollbackError;
+        }
+      }
+
+      if (failure.code === "23503") {
+        failure = createError(
+          409,
+          "This establishment has linked records, such as verification or fraud history, and cannot be permanently deleted. Keep it revoked to preserve its history.",
+        );
+      }
+
+      next(failure);
+    } finally {
+      if (client) client.release();
     }
   },
 );
