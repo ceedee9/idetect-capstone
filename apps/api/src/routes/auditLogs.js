@@ -575,7 +575,7 @@ router.get("/case", requireStepUpForDownload, async (req, res, next) => {
       const [d] = await q(
         `SELECT d.id, d.reference_no, d.dispute_type, d.status, d.explanation, d.staff_response,
                 d.submitted_at, d.acknowledged_at, d.resolved_at, d.verification_log_id,
-                u.full_name AS handled_by, b.beneficiary_type AS btype
+                u.full_name AS handled_by, d.beneficiary_type AS btype
          FROM disputes d
          LEFT JOIN users u ON u.id = d.handled_by
          LEFT JOIN beneficiary_accounts ba ON ba.id = d.beneficiary_account_id

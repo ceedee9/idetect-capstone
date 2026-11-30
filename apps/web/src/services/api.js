@@ -229,7 +229,11 @@ export const beneficiariesAPI = {
       suspension_end_date,
     }),
 
-  delete: (id) => api.delete(`/beneficiaries/${id}`),
+  delete: (id, reason, stepUpToken) =>
+    api.delete(`/beneficiaries/${id}`, {
+      data: { reason },
+      headers: { "X-Step-Up-Token": stepUpToken },
+    }),
 
   update: (id, data) => api.put(`/beneficiaries/${id}`, data),
 

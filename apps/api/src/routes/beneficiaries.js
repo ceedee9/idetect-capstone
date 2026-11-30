@@ -261,6 +261,8 @@ router.get("/:id([0-9a-fA-F-]{36})", async (req, res, next) => {
 router.delete(
   "/:id([0-9a-fA-F-]{36})",
   param("id").isUUID(),
+  requireStepUp,
+  body("reason").isString().trim().isLength({ min: 3, max: 500 }),
   async (req, res, next) => {
     const client = await pool.connect();
     try {
@@ -273,7 +275,7 @@ router.delete(
       await client.query("BEGIN");
 
       const existing = await client.query(
-        `SELECT id, id_number, full_name, beneficiary_type, status
+        `SELECT id, beneficiary_type, status
          FROM beneficiaries
          WHERE id = $1 AND beneficiary_type = $2
          FOR UPDATE`,
@@ -289,6 +291,25 @@ router.delete(
         );
       }
 
+      const linkedDisputes = await client.query(
+        `SELECT
+           COUNT(*) FILTER (WHERE d.archived_at IS NULL)::int AS active_list_count,
+           COUNT(*) FILTER (WHERE d.archived_at IS NOT NULL)::int AS archived_count
+         FROM disputes d
+         JOIN beneficiary_accounts ba ON ba.id = d.beneficiary_account_id
+         WHERE ba.beneficiary_id = $1`,
+        [req.params.id],
+      );
+      const disputeCounts = linkedDisputes.rows[0];
+      const activeDisputeCount = Number(disputeCounts.active_list_count);
+      const archivedDisputeCount = Number(disputeCounts.archived_count);
+      if (activeDisputeCount > 0) {
+        throw createError(
+          409,
+          `This beneficiary is linked to ${activeDisputeCount} dispute(s) that must be resolved and archived before deletion.`,
+        );
+      }
+
       await client.query("DELETE FROM beneficiaries WHERE id = $1", [
         req.params.id,
       ]);
@@ -298,13 +319,20 @@ router.delete(
         [
           req.user.id,
           req.params.id,
-          JSON.stringify({ ...existing.rows[0], deleted_by: req.user.id }),
+          JSON.stringify({
+            beneficiary_type: existing.rows[0].beneficiary_type,
+            previous_status: existing.rows[0].status,
+            reason: req.body.reason.trim(),
+            archived_disputes_retained: archivedDisputeCount,
+            deleted_by: req.user.id,
+          }),
         ],
       );
 
       await client.query("COMMIT");
       res.json({
-        message: `Beneficiary "${existing.rows[0].full_name}" has been permanently deleted.`,
+        message:
+          "Beneficiary record permanently deleted. Archived dispute history and supporting files were retained without the beneficiary account link.",
       });
     } catch (err) {
       await client.query("ROLLBACK").catch(() => {});
@@ -312,7 +340,9 @@ router.delete(
         return next(
           createError(
             409,
-            "This beneficiary has linked dispute records and cannot be permanently deleted.",
+            err.constraint === "disputes_beneficiary_account_id_fkey"
+              ? "This beneficiary is linked to a dispute that must be archived before deletion."
+              : "A retained record still references this beneficiary, so it cannot be permanently deleted.",
           ),
         );
       }

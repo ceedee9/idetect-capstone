@@ -520,8 +520,8 @@ router.patch(
 );
 
 // ── DELETE /api/fraud-flags/:id ───────────────────────────────
-// Permanently remove only a dismissed flag. The deletion itself remains
-// auditable, while active and confirmed evidence cannot be removed here.
+// Dismissed flags and confirmed flags without a beneficiary link can be
+// permanently removed. The deletion itself remains auditable.
 router.delete(
   "/:id",
   authenticate,
@@ -539,7 +539,7 @@ router.delete(
 
       await client.query("BEGIN");
       const flagResult = await client.query(
-        `SELECT id, reference_no, flag_status, beneficiary_type
+        `SELECT id, reference_no, flag_status, beneficiary_type, beneficiary_id
          FROM fraud_flags
          WHERE id = $1 AND beneficiary_type = $2
          FOR UPDATE`,
@@ -551,10 +551,13 @@ router.delete(
         await client.query("ROLLBACK");
         return res.status(404).json({ message: "Flag not found" });
       }
-      if (flag.flag_status !== "dismissed") {
+      const isUnlinkedConfirmedFlag =
+        flag.flag_status === "confirmed" && !flag.beneficiary_id;
+      if (flag.flag_status !== "dismissed" && !isUnlinkedConfirmedFlag) {
         await client.query("ROLLBACK");
         return res.status(400).json({
-          message: "Only dismissed fraud flags can be permanently deleted.",
+          message:
+            "Only dismissed flags or confirmed flags without a linked beneficiary can be permanently deleted.",
         });
       }
 
@@ -568,14 +571,17 @@ router.delete(
           JSON.stringify({
             reference_no: flag.reference_no,
             beneficiary_type: flag.beneficiary_type,
-            reason: "dismissed_flag_cleanup",
+            flag_status: flag.flag_status,
+            reason: isUnlinkedConfirmedFlag
+              ? "confirmed_unlinked_flag_cleanup"
+              : "dismissed_flag_cleanup",
           }),
         ],
       );
       await client.query("DELETE FROM fraud_flags WHERE id = $1", [flag.id]);
       await client.query("COMMIT");
 
-      return res.json({ message: "Dismissed fraud flag permanently deleted." });
+      return res.json({ message: "Fraud flag permanently deleted." });
     } catch (err) {
       await client.query("ROLLBACK").catch(() => {});
       next(err);

@@ -109,5 +109,11 @@ CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 \echo '>>> Running migration 046: establishment invitation audit actions'
 \i 046_add_establishment_invitation_audit_actions.sql
 
+\echo '>>> Running migration 061: archive disputes'
+\i 061_add_dispute_archive.sql
+
+\echo '>>> Running migration 062: detach archived disputes on beneficiary deletion'
+\i 062_detach_archived_disputes_on_beneficiary_delete.sql
+
 \echo ''
 \echo '=== iDetect schema ready ==='

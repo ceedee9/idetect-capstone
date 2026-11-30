@@ -350,7 +350,9 @@ export default function DisputesPage() {
                 )}
                 <p className="text-sm font-medium text-slate-800 truncate">
                   <User className="w-3.5 h-3.5 inline mr-1" />
-                  {d.beneficiary_name || d.beneficiary_id_number || "Unknown"}
+                  {d.beneficiary_deleted
+                    ? "Beneficiary record deleted"
+                    : d.beneficiary_name || d.beneficiary_id_number || "Unknown"}
                 </p>
                 <p className="text-xs text-slate-500 mt-1 truncate">
                   {d.establishment_name && (
@@ -387,11 +389,19 @@ export default function DisputesPage() {
                 <div>
                   <p className="text-slate-400 text-xs mb-1">Beneficiary</p>
                   <p className="font-medium">
-                    {selected.beneficiary_name || selected.beneficiary_id_number || "—"}
+                    {selected.beneficiary_deleted
+                      ? "Beneficiary record deleted"
+                      : selected.beneficiary_name ||
+                        selected.beneficiary_id_number ||
+                        "—"}
                   </p>
                   {selected.beneficiary_name ? (
                     <p className="text-xs text-slate-500 font-mono">
                       {selected.beneficiary_id_number}
+                    </p>
+                  ) : selected.beneficiary_deleted ? (
+                    <p className="text-xs text-slate-500">
+                      This archived case is retained without its beneficiary account link.
                     </p>
                   ) : (
                     <p className="text-xs text-slate-500">

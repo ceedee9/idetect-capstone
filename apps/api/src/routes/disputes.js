@@ -330,7 +330,7 @@ router.get(
         // OSCA/PDAO see disputes that match their beneficiary type
         const typeMap = { osca_admin: "senior_citizen", pdao_admin: "pwd" };
         const beneficiaryType = typeMap[req.user.portalRole];
-        typeFilter = `b.beneficiary_type = '${beneficiaryType}'`;
+        typeFilter = `d.beneficiary_type = '${beneficiaryType}'`;
       }
 
       const statusClause = status ? `AND d.status = $1` : "";
@@ -343,7 +343,7 @@ router.get(
          ba.beneficiary_id,
          b.full_name         AS beneficiary_name,
          b.id_number         AS beneficiary_id_number,
-         b.beneficiary_type,
+         (d.beneficiary_account_id IS NULL) AS beneficiary_deleted,
          vl.result            AS verification_result,
          COALESCE(e.business_name, d.reported_establishment_name) AS establishment_name,
          u.email              AS handled_by_email,
@@ -351,8 +351,8 @@ router.get(
          au.email             AS archived_by_email,
          fe.business_name     AS filed_by_establishment_name
        FROM disputes d
-       JOIN beneficiary_accounts ba ON ba.id = d.beneficiary_account_id
-       JOIN beneficiaries b ON b.id = ba.beneficiary_id
+       LEFT JOIN beneficiary_accounts ba ON ba.id = d.beneficiary_account_id
+       LEFT JOIN beneficiaries b ON b.id = ba.beneficiary_id
        LEFT JOIN verification_logs vl ON vl.id = d.verification_log_id
        LEFT JOIN establishments e ON e.id = vl.establishment_id
        LEFT JOIN users u ON u.id = d.handled_by
@@ -375,8 +375,6 @@ router.get(
 
       const countResult = await pool.query(
         `SELECT COUNT(*) FROM disputes d
-       JOIN beneficiary_accounts ba ON ba.id = d.beneficiary_account_id
-       JOIN beneficiaries b ON b.id = ba.beneficiary_id
        WHERE ${typeFilter} ${statusClause} ${archiveClause}`,
         status ? [status] : [],
       );
@@ -432,10 +430,8 @@ function assertStaffDisputeScope(req, dispute) {
 // Loads a dispute and applies the same portal scope rules as acknowledge/resolve.
 async function loadStaffScopedDispute(req, id) {
   const result = await pool.query(
-    `SELECT d.*, b.beneficiary_type
+    `SELECT d.*
        FROM disputes d
-       JOIN beneficiary_accounts ba ON ba.id = d.beneficiary_account_id
-       JOIN beneficiaries b ON b.id = ba.beneficiary_id
       WHERE d.id = $1`,
     [id],
   );
@@ -465,10 +461,8 @@ router.patch(
       transactionStarted = true;
 
       const result = await client.query(
-        `SELECT d.*, b.beneficiary_type
-           FROM disputes d
-           JOIN beneficiary_accounts ba ON ba.id = d.beneficiary_account_id
-           JOIN beneficiaries b ON b.id = ba.beneficiary_id
+        `SELECT d.*
+          FROM disputes d
           WHERE d.id = $1
           FOR UPDATE OF d`,
         [req.params.id],
@@ -663,11 +657,9 @@ router.patch(
       const { id } = req.params;
 
       const disputeResult = await pool.query(
-        `SELECT d.*, b.beneficiary_type
-       FROM disputes d
-       JOIN beneficiary_accounts ba ON ba.id = d.beneficiary_account_id
-       JOIN beneficiaries b ON b.id = ba.beneficiary_id
-       WHERE d.id = $1`,
+        `SELECT d.*
+         FROM disputes d
+         WHERE d.id = $1`,
         [id],
       );
       if (!disputeResult.rows.length)
@@ -786,11 +778,9 @@ router.patch(
       const { decision, staff_response } = req.body;
 
       const disputeResult = await pool.query(
-        `SELECT d.*, b.beneficiary_type
-       FROM disputes d
-       JOIN beneficiary_accounts ba ON ba.id = d.beneficiary_account_id
-       JOIN beneficiaries b ON b.id = ba.beneficiary_id
-       WHERE d.id = $1`,
+        `SELECT d.*
+         FROM disputes d
+         WHERE d.id = $1`,
         [id],
       );
       if (!disputeResult.rows.length)

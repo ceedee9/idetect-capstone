@@ -31,6 +31,7 @@ import StatusBadge from "../components/StatusBadge";
 import RecordHistoryPanel from "../components/RecordHistoryPanel";
 import ConfirmModal from "../components/ConfirmModal";
 import { PDAO_DISABILITY_OPTIONS } from "../constants/disabilityTypes";
+import { getStepUpToken } from "../utils/stepUp";
 import {
   calcAge,
   fmtDate,
@@ -103,6 +104,7 @@ export default function BeneficiaryDetailPage() {
   const [suspensionEndDate, setSuspensionEndDate] = useState("");
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [deleteError, setDeleteError] = useState("");
+  const [deleteReason, setDeleteReason] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
   const [revealedId, setRevealedId] = useState(null);
   const [detailBirthdate, setDetailBirthdate] = useState(null);
@@ -178,10 +180,20 @@ export default function BeneficiaryDetailPage() {
   }
 
   async function handleDelete() {
+    const reason = deleteReason.trim();
+    if (reason.length < 3) {
+      setDeleteError("Enter a deletion reason of at least 3 characters.");
+      return;
+    }
+
     setDeleteLoading(true);
     setDeleteError("");
     try {
-      await beneficiariesAPI.delete(id);
+      const stepUpToken = await getStepUpToken(
+        "Confirm your password to permanently delete this beneficiary.",
+        { force: true },
+      );
+      await beneficiariesAPI.delete(id, reason, stepUpToken);
       navigate("/beneficiaries");
     } catch (err) {
       setDeleteError(
@@ -474,6 +486,7 @@ export default function BeneficiaryDetailPage() {
             <button
               onClick={() => {
                 setDeleteError("");
+                setDeleteReason("");
                 setModal("delete");
               }}
               className="btn-danger"
@@ -939,14 +952,29 @@ export default function BeneficiaryDetailPage() {
         onClose={() => {
           setModal(null);
           setDeleteError("");
+          setDeleteReason("");
         }}
         onConfirm={handleDelete}
         title="Delete Beneficiary Permanently"
-        description={`Permanently delete ${fullName} (ID ${b.id_number})? This cannot be undone. Records linked to an open or retained dispute cannot be deleted.`}
+        description={`Permanently delete ${fullName} (ID ${b.id_number})? Archived dispute records and supporting files will remain available without this beneficiary link. Unarchived disputes must be resolved and archived first. A reason and password confirmation are required.`}
         confirmLabel="Delete Permanently"
         variant="danger"
         loading={deleteLoading}
       >
+        <div className="mt-3">
+          <label htmlFor="beneficiary-delete-reason" className="label text-xs">
+            Reason for deletion (required)
+          </label>
+          <textarea
+            id="beneficiary-delete-reason"
+            className="input text-sm min-h-20"
+            maxLength={500}
+            value={deleteReason}
+            onChange={(event) => setDeleteReason(event.target.value)}
+            disabled={deleteLoading}
+            placeholder="Explain why this revoked record should be permanently deleted."
+          />
+        </div>
         {deleteError && (
           <p className="text-sm text-danger-600 flex items-center gap-1.5 mt-2">
             <AlertCircle className="w-4 h-4" />

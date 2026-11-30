@@ -400,12 +400,13 @@ Complete set of tracked administrative events.
 ### 2.7 `disputes`
 
 **Description:** Beneficiary-submitted challenges to incorrect denials or database errors. Submitted via the Beneficiary Mobile App and routed to OSCA or PDAO. SLA: 24 h acknowledgment, 48–72 h resolution.  
-**Source migration:** `007_create_disputes.sql`, `061_add_dispute_archive.sql`
+**Source migration:** `007_create_disputes.sql`, `061_add_dispute_archive.sql`, `062_detach_archived_disputes_on_beneficiary_delete.sql`
 
 | Column                   | Type             | Nullable | Default             | Description                                                                                                                    |
 | ------------------------ | ---------------- | -------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | `id`                     | `UUID`           | NOT NULL | `gen_random_uuid()` | Primary key                                                                                                                    |
-| `beneficiary_account_id` | `UUID`           | NOT NULL | —                   | FK → `beneficiary_accounts.id`. The app account that submitted this dispute. `RESTRICT` on deletion.                           |
+| `beneficiary_account_id` | `UUID`           | NULL     | —                   | FK → `beneficiary_accounts.id`. The submitting app account; detached after archived disputes are retained.                           |
+| `beneficiary_type`       | `beneficiary_type` | NOT NULL | —                   | Snapshot retained for archive visibility and office scoping after account detachment. |
 | `verification_log_id`    | `UUID`           | NULL     | —                   | FK → `verification_logs.id`. The transaction being disputed. `SET NULL` on log deletion.                                       |
 | `dispute_type`           | `dispute_type`   | NOT NULL | —                   | Category of the dispute.                                                                                                       |
 | `explanation`            | `TEXT`           | NOT NULL | —                   | Beneficiary's written explanation of their dispute.                                                                            |
@@ -425,6 +426,9 @@ Complete set of tracked administrative events.
 - `idx_disputes_status` — on `(status)`
 - `idx_disputes_submitted_at` — on `(submitted_at DESC)`
 - `idx_disputes_archived_at` — partial on `(archived_at) WHERE archived_at IS NOT NULL`
+- `idx_disputes_beneficiary_type` — on `(beneficiary_type)` for office-scoped dispute archives
+
+**Deletion retention:** Unarchived disputes block beneficiary deletion. Once all linked disputes are archived, deletion detaches the account link while retaining dispute text, supporting documents, status history, and the beneficiary-type snapshot.
 
 ---
 
@@ -533,6 +537,7 @@ Complete set of tracked administrative events.
 | `idx_fraud_flags_supplementary`           | `fraud_flags`          | `(is_supplementary, flag_status)`                 | B-tree            | Dedup detection                         |
 | `idx_fraud_flags_active_by_id`            | `fraud_flags`          | `(id_number_flagged, flag_status)`                | Partial B-tree    | WHERE status IN ('pending','reviewing') |
 | `idx_disputes_beneficiary_account_id`     | `disputes`             | `(beneficiary_account_id)`                        | B-tree            | Per-beneficiary disputes                |
+| `idx_disputes_beneficiary_type`            | `disputes`             | `(beneficiary_type)`                              | B-tree            | Office-scoped dispute archives           |
 | `idx_disputes_status`                     | `disputes`             | `(status)`                                        | B-tree            | Case queue                              |
 | `idx_disputes_submitted_at`               | `disputes`             | `(submitted_at DESC)`                             | B-tree            | Time-ordered listing                    |
 | `idx_notifications_account_id`            | `notifications`        | `(beneficiary_account_id)`                        | B-tree            | Per-user inbox                          |
@@ -591,7 +596,7 @@ audit_logs   ──── user_id → users
 | `fraud_flags`          | `beneficiary_id`         | `beneficiaries(id)`        | SET NULL  |
 | `fraud_flags`          | `reviewed_by`            | `users(id)`                | SET NULL  |
 | `fraud_flags`          | `parent_flag_id`         | `fraud_flags(id)`          | SET NULL  |
-| `disputes`             | `beneficiary_account_id` | `beneficiary_accounts(id)` | RESTRICT  |
+| `disputes`             | `beneficiary_account_id` | `beneficiary_accounts(id)` | SET NULL  |
 | `disputes`             | `verification_log_id`    | `verification_logs(id)`    | SET NULL  |
 | `disputes`             | `handled_by`             | `users(id)`                | SET NULL  |
 | `notifications`        | `beneficiary_account_id` | `beneficiary_accounts(id)` | CASCADE   |

@@ -43,16 +43,17 @@ function appendAuditScope(query, params, index, role) {
               )
             )
             OR (
+              al.target_table = 'beneficiaries'
+              AND al.action::text = 'beneficiary_deleted'
+              AND al.metadata->>'beneficiary_type' = $${typeIndex}
+            )
+            OR (
               al.target_table = 'disputes'
               AND EXISTS (
                 SELECT 1
                 FROM disputes scope_d
-                JOIN beneficiary_accounts scope_ba
-                  ON scope_ba.id = scope_d.beneficiary_account_id
-                JOIN beneficiaries scope_b
-                  ON scope_b.id = scope_ba.beneficiary_id
                 WHERE scope_d.id = al.target_id
-                  AND scope_b.beneficiary_type::text = $${typeIndex}
+                  AND scope_d.beneficiary_type::text = $${typeIndex}
               )
             )
             OR (
@@ -82,6 +83,20 @@ function appendAuditScope(query, params, index, role) {
                 SELECT 1 FROM beneficiaries scope_b
                 WHERE scope_b.id = al.target_id
                   AND scope_b.beneficiary_type::text = $${typeIndex}
+              )
+            )
+            OR (
+              al.target_table = 'beneficiaries'
+              AND al.action::text = 'beneficiary_deleted'
+              AND al.metadata->>'beneficiary_type' = $${typeIndex}
+            )
+            OR (
+              al.target_table = 'disputes'
+              AND EXISTS (
+                SELECT 1
+                FROM disputes scope_d
+                WHERE scope_d.id = al.target_id
+                  AND scope_d.beneficiary_type::text = $${typeIndex}
               )
             )
             OR (

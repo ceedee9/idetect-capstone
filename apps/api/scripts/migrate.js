@@ -96,6 +96,7 @@ const MIGRATIONS = [
   "058_dispute_claims_and_status_log.sql",
   "059_add_session_version_to_beneficiary_accounts.sql",
   "061_add_dispute_archive.sql",
+  "062_detach_archived_disputes_on_beneficiary_delete.sql",
 ];
 
 // Migration files are co-located inside apps/api/migrations/

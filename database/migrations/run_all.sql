@@ -70,5 +70,11 @@ CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 \echo '>>> Running migration 026: establishment password-setup token'
 \i 026_establishment_password_setup_token.sql
 
+\echo '>>> Running migration 061: archive disputes'
+\i 061_add_dispute_archive.sql
+
+\echo '>>> Running migration 062: detach archived disputes on beneficiary deletion'
+\i 062_detach_archived_disputes_on_beneficiary_delete.sql
+
 \echo ''
 \echo '=== iDetect schema ready ==='
