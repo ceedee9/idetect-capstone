@@ -11,8 +11,11 @@ export function registerStepUpHost(fn) {
 }
 
 // Resolves with a step-up token, prompting for the password if none is fresh.
-export async function getStepUpToken(reason) {
-  if (cached && cached.expiresAt > Date.now() + 5000) return cached.token;
+export async function getStepUpToken(reason, { force = false } = {}) {
+  if (!force && cached && cached.expiresAt > Date.now() + 5000) {
+    return cached.token;
+  }
+  if (force) cached = null;
   if (!requester) throw new Error("Step-up prompt unavailable");
   const token = await requester(reason, async (password) => {
     const res = await authAPI.reauthenticate(password);

@@ -8,9 +8,11 @@ import {
   User,
   Store,
   FileText,
+  Archive,
 } from "lucide-react";
 import { disputesAPI, getStaffToken } from "../services/api";
 import { useAuth } from "../context/AuthContext";
+import { getStepUpToken } from "../utils/stepUp";
 import ConfirmModal from "../components/ConfirmModal";
 import StatusBadge from "../components/StatusBadge";
 import EmptyState from "../components/EmptyState";
@@ -36,7 +38,7 @@ async function openAuthDocument(url) {
 }
 
 // ── Data hook ─────────────────────────────────────────────────────────────────
-function useDisputes() {
+function useDisputes(archived) {
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -45,7 +47,7 @@ function useDisputes() {
     setLoading(true);
     setError(null);
     try {
-      const res = await disputesAPI.list();
+      const res = await disputesAPI.list({ archived });
       const raw = res.data?.data ?? res.data;
       setData(Array.isArray(raw) ? raw : []);
     } catch (err) {
@@ -53,9 +55,10 @@ function useDisputes() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [archived]);
 
   useEffect(() => {
+    setData([]);
     loadDisputes();
   }, [loadDisputes]);
 
@@ -133,13 +136,15 @@ function SlaIndicator({ dispute }) {
 // ── Main page ─────────────────────────────────────────────────────────────────
 export default function DisputesPage() {
   const { user } = useAuth();
+  const [showArchived, setShowArchived] = useState(false);
   const disputeScope =
     user?.portalRole === "bplo_admin"
       ? "Business Refusals"
       : user?.portalRole === "pdao_admin"
         ? "PWD Records"
         : "Senior Citizens";
-  const { data: disputes, loading, error, refetch } = useDisputes();
+  const { data: disputes, loading, error, refetch } =
+    useDisputes(showArchived);
   const [statusFilter, setStatusFilter] = useState("");
   const [selected, setSelected] = useState(null);
   const [modal, setModal] = useState(null); // { dispute, action: 'acknowledge'|'resolve'|'reject' }
@@ -200,6 +205,13 @@ export default function DisputesPage() {
       if (modal.action === "acknowledge") {
         await disputesAPI.acknowledge(modal.dispute.id);
         showToast("Dispute acknowledged successfully.");
+      } else if (modal.action === "archive") {
+        const stepUpToken = await getStepUpToken(
+          "Confirm your password to archive this dispute.",
+          { force: true },
+        );
+        await disputesAPI.archive(modal.dispute.id, stepUpToken);
+        showToast("Dispute archived. You can find it in Archived.");
       } else {
         const decision = modal.action === "resolve" ? "resolved" : "rejected";
         await disputesAPI.resolve(modal.dispute.id, decision, staffResponse);
@@ -210,6 +222,10 @@ export default function DisputesPage() {
       setSelected(null);
       refetch();
     } catch (err) {
+      if (err.message === "cancelled") {
+        setModal(null);
+        return;
+      }
       setActionError(
         err.response?.data?.message ||
           err.response?.data?.error ||
@@ -227,20 +243,34 @@ export default function DisputesPage() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <h1 className="font-heading text-2xl font-bold leading-tight text-slate-800">
-            Dispute Resolution
+            {showArchived ? "Archived Disputes" : "Dispute Resolution"}
           </h1>
           <p className="mt-1 max-w-2xl text-sm leading-relaxed text-slate-500">
-            Review and resolve beneficiary disputes ({disputeScope})
+            {showArchived
+              ? `Previously resolved or rejected disputes (${disputeScope}). History and supporting documents are retained.`
+              : `Review and resolve beneficiary disputes (${disputeScope})`}
           </p>
         </div>
-        <button
-          onClick={refetch}
-          disabled={loading}
-          className="btn-secondary self-start"
-        >
-          <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />{" "}
-          Refresh
-        </button>
+        <div className="flex gap-2 self-start">
+          <button
+            onClick={() => {
+              setShowArchived((current) => !current);
+              setStatusFilter("");
+              setSelected(null);
+            }}
+            className="btn-secondary"
+          >
+            {showArchived ? "Back to active" : "View archived"}
+          </button>
+          <button
+            onClick={refetch}
+            disabled={loading}
+            className="btn-secondary"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />{" "}
+            Refresh
+          </button>
+        </div>
       </div>
 
       {/* Error */}
@@ -290,8 +320,12 @@ export default function DisputesPage() {
                       ? "osca"
                       : "gov"
                 }
-                title="No disputes found"
-                description="There are no disputes matching this filter."
+                title={showArchived ? "No archived disputes" : "No disputes found"}
+                description={
+                  showArchived
+                    ? "Archived disputes will appear here."
+                    : "There are no disputes matching this filter."
+                }
               />
             </div>
           ) : (
@@ -418,6 +452,14 @@ export default function DisputesPage() {
               </div>
 
               <SlaIndicator dispute={selected} />
+              {selected.archived_at && (
+                <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-600">
+                  Archived {fmtDateTime(selected.archived_at)}
+                  {selected.archived_by_email
+                    ? ` by ${selected.archived_by_email}`
+                    : ""}
+                </div>
+              )}
 
               {/* Beneficiary explanation */}
               <div>
@@ -497,7 +539,7 @@ export default function DisputesPage() {
 
               {/* Actions */}
               <div className="flex gap-3 pt-2 border-t border-slate-100">
-                {selected.status === "submitted" && (
+                {!selected.archived_at && selected.status === "submitted" && (
                   <button
                     onClick={() =>
                       setModal({ dispute: selected, action: "acknowledge" })
@@ -507,7 +549,8 @@ export default function DisputesPage() {
                     Acknowledge
                   </button>
                 )}
-                {["acknowledged", "under_review"].includes(selected.status) && (
+                {!selected.archived_at &&
+                  ["acknowledged", "under_review"].includes(selected.status) && (
                   <>
                     <button
                       onClick={() => {
@@ -528,7 +571,19 @@ export default function DisputesPage() {
                       Reject
                     </button>
                   </>
-                )}
+                  )}
+                {!selected.archived_at &&
+                  ["resolved", "rejected"].includes(selected.status) && (
+                    <button
+                      onClick={() =>
+                        setModal({ dispute: selected, action: "archive" })
+                      }
+                      className="flex-1 py-2.5 text-sm font-semibold text-slate-700 bg-slate-100 rounded-lg hover:bg-slate-200 transition-colors"
+                    >
+                      <Archive className="w-4 h-4 inline mr-2" />
+                      Archive
+                    </button>
+                  )}
               </div>
             </div>
           ) : (
@@ -547,6 +602,8 @@ export default function DisputesPage() {
           title={
             modal.action === "acknowledge"
               ? "Acknowledge Dispute"
+              : modal.action === "archive"
+                ? "Archive Dispute"
               : modal.action === "resolve"
                 ? "Resolve Dispute"
                 : "Reject Dispute"
@@ -554,16 +611,26 @@ export default function DisputesPage() {
           description={
             modal.action === "acknowledge"
               ? `Acknowledge dispute from ${modal.dispute.beneficiary_name || `beneficiary ${modal.dispute.beneficiary_id_number}`}? This confirms receipt within the 24h SLA.`
+              : modal.action === "archive"
+                ? "Move this resolved or rejected dispute out of the active queue? Its full record, status history, and supporting document will be retained in Archived. You will be asked to confirm your password."
               : `${modal.action === "resolve" ? "Resolve" : "Reject"} this dispute? Please provide your response below.`
           }
           confirmLabel={
             modal.action === "acknowledge"
               ? "Acknowledge"
+              : modal.action === "archive"
+                ? "Archive"
               : modal.action === "resolve"
                 ? "Resolve"
                 : "Reject"
           }
-          variant={modal.action === "reject" ? "danger" : "primary"}
+          variant={
+            modal.action === "archive"
+              ? "warn"
+              : modal.action === "reject"
+                ? "danger"
+                : "primary"
+          }
           loading={actionLoading}
           onConfirm={handleAction}
           onClose={() => {
@@ -572,7 +639,7 @@ export default function DisputesPage() {
             setActionError("");
           }}
         >
-          {modal.action !== "acknowledge" && (
+          {["resolve", "reject"].includes(modal.action) && (
             <div className="mt-4">
               <label className="block text-sm font-medium text-slate-700 mb-1">
                 Staff Response *

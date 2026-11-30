@@ -189,6 +189,7 @@ Complete set of tracked administrative events.
 | `dispute_acknowledged`          | Dispute actions          |
 | `dispute_resolved`              | Dispute actions          |
 | `dispute_rejected`              | Dispute actions          |
+| `dispute_archived`              | Dispute actions          |
 | `staff_created`                 | Staff management         |
 | `staff_updated`                 | Staff management         |
 | `staff_activated`               | Staff management         |
@@ -399,7 +400,7 @@ Complete set of tracked administrative events.
 ### 2.7 `disputes`
 
 **Description:** Beneficiary-submitted challenges to incorrect denials or database errors. Submitted via the Beneficiary Mobile App and routed to OSCA or PDAO. SLA: 24 h acknowledgment, 48–72 h resolution.  
-**Source migration:** `007_create_disputes.sql`
+**Source migration:** `007_create_disputes.sql`, `061_add_dispute_archive.sql`
 
 | Column                   | Type             | Nullable | Default             | Description                                                                                                                    |
 | ------------------------ | ---------------- | -------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
@@ -415,12 +416,15 @@ Complete set of tracked administrative events.
 | `submitted_at`           | `TIMESTAMPTZ`    | NOT NULL | `NOW()`             | Timestamp of submission.                                                                                                       |
 | `acknowledged_at`        | `TIMESTAMPTZ`    | NULL     | —                   | Must be filled within 24 hours of submission per SLA.                                                                          |
 | `resolved_at`            | `TIMESTAMPTZ`    | NULL     | —                   | Target: 48–72 hours from submission for database error disputes.                                                               |
+| `archived_at`            | `TIMESTAMPTZ`    | NULL     | —                   | When staff archived this resolved or rejected dispute; the record and history remain retained.                                  |
+| `archived_by`            | `UUID`           | NULL     | —                   | FK → `users.id`. Staff member who archived the dispute. `SET NULL` on user deletion.                                              |
 
 **Indexes:**
 
 - `idx_disputes_beneficiary_account_id` — on `(beneficiary_account_id)`
 - `idx_disputes_status` — on `(status)`
 - `idx_disputes_submitted_at` — on `(submitted_at DESC)`
+- `idx_disputes_archived_at` — partial on `(archived_at) WHERE archived_at IS NOT NULL`
 
 ---
 

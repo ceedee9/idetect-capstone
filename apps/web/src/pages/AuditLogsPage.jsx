@@ -92,6 +92,7 @@ const ACTION_GROUPS = [
       "dispute_acknowledged",
       "dispute_resolved",
       "dispute_rejected",
+      "dispute_archived",
     ],
   },
   {
@@ -179,6 +180,7 @@ const ACTION_STYLES = {
   dispute_acknowledged: "bg-cyan-200 text-cyan-900",
   dispute_resolved: "bg-emerald-200 text-emerald-900",
   dispute_rejected: "bg-rose-600 text-white",
+  dispute_archived: "bg-slate-200 text-slate-800",
   // Callback requests
   callback_requested: "bg-sky-100 text-sky-800",
   callback_request_handled: "bg-green-200 text-green-900",

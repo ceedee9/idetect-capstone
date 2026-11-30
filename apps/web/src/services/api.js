@@ -306,6 +306,12 @@ export const disputesAPI = {
   release: (id) => api.patch(`/disputes/${id}/release`),
   resolve: (id, decision, staff_response) =>
     api.patch(`/disputes/${id}/resolve`, { decision, staff_response }),
+  archive: (id, stepUpToken) =>
+    api.patch(
+      `/disputes/${id}/archive`,
+      {},
+      { headers: { "X-Step-Up-Token": stepUpToken } },
+    ),
 };
 
 // ─── Verification logs ────────────────────────────────────────────────────────

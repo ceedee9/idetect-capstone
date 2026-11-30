@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useCallback, useEffect } from "react";
 import {
   Scale,
   AlertCircle,
@@ -6,23 +6,26 @@ import {
   MessageSquare,
   User,
   Store,
+  Archive,
+  CheckCircle2,
 } from "lucide-react";
 import { disputesAPI } from "../services/api";
+import { getStepUpToken } from "../utils/stepUp";
 import ConfirmModal from "../components/ConfirmModal";
 import StatusBadge from "../components/StatusBadge";
 import EmptyState from "../components/EmptyState";
 import { fmtDateTime, fmtRelative } from "../utils/date";
 
-function useDisputes() {
+function useDisputes(archived) {
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  const fetch = async () => {
+  const fetch = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await disputesAPI.list();
+      const res = await disputesAPI.list({ archived });
       const raw = res.data?.data ?? res.data;
       setData(Array.isArray(raw) ? raw : []);
     } catch (err) {
@@ -30,13 +33,12 @@ function useDisputes() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [archived]);
 
-  const [init, setInit] = useState(false);
-  if (!init) {
-    setInit(true);
+  useEffect(() => {
+    setData([]);
     fetch();
-  }
+  }, [fetch]);
 
   return { data, loading, error, refetch: fetch };
 }
@@ -50,7 +52,9 @@ const STATUS_TABS = [
 ];
 
 export default function BusinessRefusalsPage() {
-  const { data: disputes, loading, error, refetch } = useDisputes();
+  const [showArchived, setShowArchived] = useState(false);
+  const { data: disputes, loading, error, refetch } =
+    useDisputes(showArchived);
   const [statusFilter, setStatusFilter] = useState("");
   const [selected, setSelected] = useState(null);
   const [modal, setModal] = useState(null);
@@ -88,6 +92,13 @@ export default function BusinessRefusalsPage() {
       if (modal.action === "acknowledge") {
         await disputesAPI.acknowledge(modal.dispute.id);
         showToast("Report acknowledged.");
+      } else if (modal.action === "archive") {
+        const stepUpToken = await getStepUpToken(
+          "Confirm your password to archive this report.",
+          { force: true },
+        );
+        await disputesAPI.archive(modal.dispute.id, stepUpToken);
+        showToast("Report archived. You can find it in Archived.");
       } else {
         const decision = modal.action === "resolve" ? "resolved" : "rejected";
         await disputesAPI.resolve(modal.dispute.id, decision, staffResponse);
@@ -98,6 +109,10 @@ export default function BusinessRefusalsPage() {
       setSelected(null);
       refetch();
     } catch (err) {
+      if (err.message === "cancelled") {
+        setModal(null);
+        return;
+      }
       setActionError(
         err.response?.data?.message ||
           err.response?.data?.error ||
@@ -113,21 +128,36 @@ export default function BusinessRefusalsPage() {
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
         <div className="min-w-0">
           <h1 className="text-2xl font-bold leading-tight text-slate-800">
-            Business Refusal Reports
+            {showArchived
+              ? "Archived Business Refusal Reports"
+              : "Business Refusal Reports"}
           </h1>
           <p className="text-sm text-slate-500 mt-1 leading-relaxed max-w-2xl">
-            Beneficiary reports of establishments refusing valid discounts (DOJ
-            Opinion compliance)
+            {showArchived
+              ? "Previously resolved or dismissed reports. History and supporting documents are retained."
+              : "Beneficiary reports of establishments refusing valid discounts (DOJ Opinion compliance)"}
           </p>
         </div>
-        <button
-          onClick={refetch}
-          disabled={loading}
-          className="flex shrink-0 items-center gap-2 px-4 py-2 text-sm font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 self-start"
-        >
-          <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />{" "}
-          Refresh
-        </button>
+        <div className="flex shrink-0 gap-2 self-start">
+          <button
+            onClick={() => {
+              setShowArchived((current) => !current);
+              setStatusFilter("");
+              setSelected(null);
+            }}
+            className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
+          >
+            {showArchived ? "Back to active" : "View archived"}
+          </button>
+          <button
+            onClick={refetch}
+            disabled={loading}
+            className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />{" "}
+            Refresh
+          </button>
+        </div>
       </div>
 
       {error && (
@@ -167,8 +197,16 @@ export default function BusinessRefusalsPage() {
               <EmptyState
                 icon={Scale}
                 tone="gov"
-                title="No refusal reports found"
-                description="New reports will appear here when submitted by beneficiaries."
+                title={
+                  showArchived
+                    ? "No archived reports"
+                    : "No refusal reports found"
+                }
+                description={
+                  showArchived
+                    ? "Archived reports will appear here."
+                    : "New reports will appear here when submitted by beneficiaries."
+                }
               />
             </div>
           ) : (
@@ -293,8 +331,17 @@ export default function BusinessRefusalsPage() {
                 </div>
               )}
 
+              {selected.archived_at && (
+                <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-600">
+                  Archived {fmtDateTime(selected.archived_at)}
+                  {selected.archived_by_email
+                    ? ` by ${selected.archived_by_email}`
+                    : ""}
+                </div>
+              )}
+
               <div className="flex gap-3 pt-2 border-t border-slate-100">
-                {selected.status === "submitted" && (
+                {!selected.archived_at && selected.status === "submitted" && (
                   <button
                     onClick={() =>
                       setModal({ dispute: selected, action: "acknowledge" })
@@ -304,7 +351,8 @@ export default function BusinessRefusalsPage() {
                     Acknowledge Report
                   </button>
                 )}
-                {["acknowledged", "under_review"].includes(selected.status) && (
+                {!selected.archived_at &&
+                  ["acknowledged", "under_review"].includes(selected.status) && (
                   <>
                     <button
                       onClick={() => {
@@ -325,7 +373,19 @@ export default function BusinessRefusalsPage() {
                       Dismiss
                     </button>
                   </>
-                )}
+                  )}
+                {!selected.archived_at &&
+                  ["resolved", "rejected"].includes(selected.status) && (
+                    <button
+                      onClick={() =>
+                        setModal({ dispute: selected, action: "archive" })
+                      }
+                      className="flex-1 py-2.5 text-sm font-semibold text-slate-700 bg-slate-100 rounded-lg hover:bg-slate-200 transition-colors"
+                    >
+                      <Archive className="w-4 h-4 inline mr-2" />
+                      Archive Report
+                    </button>
+                  )}
               </div>
             </div>
           ) : (
@@ -342,6 +402,8 @@ export default function BusinessRefusalsPage() {
           title={
             modal.action === "acknowledge"
               ? "Acknowledge Report"
+              : modal.action === "archive"
+                ? "Archive Report"
               : modal.action === "resolve"
                 ? "Resolve Report"
                 : "Dismiss Report"
@@ -349,16 +411,26 @@ export default function BusinessRefusalsPage() {
           description={
             modal.action === "acknowledge"
               ? `Acknowledge business refusal report for ${modal.dispute.establishment_name || "this establishment"}?`
+              : modal.action === "archive"
+                ? "Move this resolved or dismissed report out of the active queue? Its full record, status history, and supporting document will be retained in Archived. You will be asked to confirm your password."
               : `${modal.action === "resolve" ? "Resolve" : "Dismiss"} this report? Please provide your response.`
           }
           confirmLabel={
             modal.action === "acknowledge"
               ? "Acknowledge"
+              : modal.action === "archive"
+                ? "Archive"
               : modal.action === "resolve"
                 ? "Resolve"
                 : "Dismiss"
           }
-          variant={modal.action === "reject" ? "danger" : "primary"}
+          variant={
+            modal.action === "archive"
+              ? "warn"
+              : modal.action === "reject"
+                ? "danger"
+                : "primary"
+          }
           loading={actionLoading}
           onConfirm={handleAction}
           onClose={() => {
@@ -367,7 +439,7 @@ export default function BusinessRefusalsPage() {
             setActionError("");
           }}
         >
-          {modal.action !== "acknowledge" && (
+          {["resolve", "reject"].includes(modal.action) && (
             <div className="mt-4">
               <label className="block text-sm font-medium text-slate-700 mb-1">
                 BPLO Response *

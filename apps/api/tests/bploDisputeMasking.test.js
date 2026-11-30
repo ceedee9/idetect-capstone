@@ -74,13 +74,17 @@ const listRow = {
   beneficiary_type: "senior_citizen",
 };
 
-async function listDisputesAs(portalRole) {
+async function listDisputesAs(portalRole, query = {}) {
   mockCurrentUser = { id: "user-1", portalRole };
   pool.query
     .mockResolvedValueOnce({ rows: [{ ...listRow }] })
     .mockResolvedValueOnce({ rows: [{ count: "1" }] });
   const res = makeRes();
-  const outcome = await runRoute(routeStack("get", "/"), { query: {}, user: mockCurrentUser }, res);
+  const outcome = await runRoute(
+    routeStack("get", "/"),
+    { query, user: mockCurrentUser },
+    res,
+  );
   expect(outcome.error).toBeUndefined();
   return res.body;
 }
@@ -103,5 +107,19 @@ describe("GET /api/disputes beneficiary privacy by role", () => {
 
     expect(body.data[0].beneficiary_name).toBe("Juan Dela Cruz");
     expect(body.data[0].beneficiary_id_number).toBe("SC-123456");
+  });
+
+  test("normal queues exclude archived disputes", async () => {
+    await listDisputesAs("osca_admin");
+
+    expect(pool.query.mock.calls[0][0]).toMatch(/d\.archived_at IS NULL/);
+    expect(pool.query.mock.calls[1][0]).toMatch(/d\.archived_at IS NULL/);
+  });
+
+  test("the archived view returns only archived disputes", async () => {
+    await listDisputesAs("osca_admin", { archived: "true" });
+
+    expect(pool.query.mock.calls[0][0]).toMatch(/d\.archived_at IS NOT NULL/);
+    expect(pool.query.mock.calls[1][0]).toMatch(/d\.archived_at IS NOT NULL/);
   });
 });

@@ -371,6 +371,8 @@ Open transaction history, choose a date range, and request a compliance summary.
    Review active accounts, recent provisioning, pending actions, and technical performance metrics.
    _Expected: Operational oversight is available without beneficiary data._
 
+Resolved or rejected business-refusal reports can be moved to **Archived** after confirming the staff password. The report, status history, and supporting document remain retained.
+
 > **BOUNDARY:** BPLO does not access flagged credential records, beneficiary personal information, or validation intelligence.
 
 ### 5.3 OSCA Administrator — Web Portal
@@ -388,6 +390,8 @@ Open transaction history, choose a date range, and request a compliance summary.
 6. **Use analytics** — review temporal, geographic, establishment-specific, and conversion-rate trends.
    _Expected: Fraud intelligence supports investigation._
 
+Resolved or rejected disputes can be moved to **Archived** after confirming the staff password. Archived disputes are removed from the active queue but remain available in the Archived view, including their status history and uploaded supporting documents.
+
 ### 5.4 PDAO Administrator — Web Portal
 
 1. **Sign in** at https://idetect.it.com using PDAO credentials.
@@ -400,6 +404,8 @@ Open transaction history, choose a date range, and request a compliance summary.
    _Expected: Authorized changes are saved._
 5. **Use analytics** — review PWD fraud trends and establishment patterns.
    _Expected: Intelligence supports enforcement._
+
+Resolved or rejected disputes can be moved to **Archived** after confirming the staff password. Archived disputes are removed from the active queue but remain available in the Archived view, including their status history and uploaded supporting documents.
 
 ### 5.5 Beneficiary Mobile Application
 

@@ -95,6 +95,7 @@ const MIGRATIONS = [
   "057_add_fraud_report_received_notification.sql",
   "058_dispute_claims_and_status_log.sql",
   "059_add_session_version_to_beneficiary_accounts.sql",
+  "061_add_dispute_archive.sql",
 ];
 
 // Migration files are co-located inside apps/api/migrations/

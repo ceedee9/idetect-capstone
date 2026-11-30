@@ -14,6 +14,7 @@ const express = require("express");
 const multer = require("multer");
 const { body, validationResult } = require("express-validator");
 const pool = require("../config/database");
+const { requireStepUp } = require("../middleware/stepUp");
 const {
   authenticate,
   authenticateBeneficiary,
@@ -312,6 +313,10 @@ router.get(
   async (req, res, next) => {
     try {
       const status = req.query.status;
+      const archiveClause =
+        req.query.archived === "true"
+          ? "AND d.archived_at IS NOT NULL"
+          : "AND d.archived_at IS NULL";
       const page = parseInt(req.query.page) || 1;
       const limit = parseInt(req.query.limit) || 20;
       const offset = (page - 1) * limit;
@@ -343,6 +348,7 @@ router.get(
          COALESCE(e.business_name, d.reported_establishment_name) AS establishment_name,
          u.email              AS handled_by_email,
          cu.email             AS claimed_by_email,
+         au.email             AS archived_by_email,
          fe.business_name     AS filed_by_establishment_name
        FROM disputes d
        JOIN beneficiary_accounts ba ON ba.id = d.beneficiary_account_id
@@ -351,8 +357,9 @@ router.get(
        LEFT JOIN establishments e ON e.id = vl.establishment_id
        LEFT JOIN users u ON u.id = d.handled_by
        LEFT JOIN users cu ON cu.id = d.claimed_by
+       LEFT JOIN users au ON au.id = d.archived_by
        LEFT JOIN establishments fe ON fe.id = d.filed_by_establishment_id
-       WHERE ${typeFilter} ${statusClause}
+       WHERE ${typeFilter} ${statusClause} ${archiveClause}
        ORDER BY
          CASE d.status
            WHEN 'submitted' THEN 1
@@ -370,7 +377,7 @@ router.get(
         `SELECT COUNT(*) FROM disputes d
        JOIN beneficiary_accounts ba ON ba.id = d.beneficiary_account_id
        JOIN beneficiaries b ON b.id = ba.beneficiary_id
-       WHERE ${typeFilter} ${statusClause}`,
+       WHERE ${typeFilter} ${statusClause} ${archiveClause}`,
         status ? [status] : [],
       );
 
@@ -409,6 +416,19 @@ async function logDisputeEvent(disputeId, action, fromStatus, toStatus, actor) {
   );
 }
 
+function assertStaffDisputeScope(req, dispute) {
+  if (
+    (req.user.portalRole === "osca_admin" &&
+      dispute.beneficiary_type !== "senior_citizen") ||
+    (req.user.portalRole === "pdao_admin" &&
+      dispute.beneficiary_type !== "pwd") ||
+    (req.user.portalRole === "bplo_admin" &&
+      dispute.dispute_type !== "business_refusal")
+  ) {
+    throw createError(403, "This dispute is outside your portal scope");
+  }
+}
+
 // Loads a dispute and applies the same portal scope rules as acknowledge/resolve.
 async function loadStaffScopedDispute(req, id) {
   const result = await pool.query(
@@ -422,17 +442,106 @@ async function loadStaffScopedDispute(req, id) {
   if (!result.rows.length) throw createError(404, "Dispute not found");
 
   const dispute = result.rows[0];
-  if (
-    (req.user.portalRole === "osca_admin" &&
-      dispute.beneficiary_type !== "senior_citizen") ||
-    (req.user.portalRole === "pdao_admin" && dispute.beneficiary_type !== "pwd") ||
-    (req.user.portalRole === "bplo_admin" &&
-      dispute.dispute_type !== "business_refusal")
-  ) {
-    throw createError(403, "This dispute is outside your portal scope");
+  assertStaffDisputeScope(req, dispute);
+  if (dispute.archived_at) {
+    throw createError(409, "Archived disputes cannot be changed");
   }
   return dispute;
 }
+
+// ── PATCH /api/disputes/:id/archive ────────────────────────────
+// Only resolved/rejected cases can be archived; the record and history remain.
+router.patch(
+  "/:id/archive",
+  authenticate,
+  requireRole(["osca_admin", "pdao_admin", "bplo_admin"]),
+  requireStepUp,
+  async (req, res, next) => {
+    let client;
+    let transactionStarted = false;
+    try {
+      client = await pool.connect();
+      await client.query("BEGIN");
+      transactionStarted = true;
+
+      const result = await client.query(
+        `SELECT d.*, b.beneficiary_type
+           FROM disputes d
+           JOIN beneficiary_accounts ba ON ba.id = d.beneficiary_account_id
+           JOIN beneficiaries b ON b.id = ba.beneficiary_id
+          WHERE d.id = $1
+          FOR UPDATE OF d`,
+        [req.params.id],
+      );
+      if (!result.rows.length) throw createError(404, "Dispute not found");
+
+      const dispute = result.rows[0];
+      assertStaffDisputeScope(req, dispute);
+      if (dispute.archived_at) {
+        throw createError(409, "Dispute is already archived");
+      }
+      if (!["resolved", "rejected"].includes(dispute.status)) {
+        throw createError(
+          409,
+          "Only resolved or rejected disputes can be archived",
+        );
+      }
+
+      const archived = await client.query(
+        `UPDATE disputes
+            SET archived_at = NOW(), archived_by = $2,
+                claimed_by = NULL, claimed_at = NULL
+          WHERE id = $1 AND archived_at IS NULL
+          RETURNING archived_at`,
+        [dispute.id, req.user.id],
+      );
+      if (!archived.rows.length) {
+        throw createError(409, "Dispute is already archived");
+      }
+
+      await client.query(
+        `INSERT INTO dispute_status_logs
+           (dispute_id, action, from_status, to_status, actor_user_id)
+         VALUES ($1, 'archived', $2, $2, $3)`,
+        [dispute.id, dispute.status, req.user.id],
+      );
+      await client.query(
+        `INSERT INTO audit_logs (user_id, action, target_table, target_id, metadata)
+         VALUES ($1, 'dispute_archived', 'disputes', $2, $3)`,
+        [
+          req.user.id,
+          dispute.id,
+          JSON.stringify({
+            reference_no: dispute.reference_no,
+            dispute_type: dispute.dispute_type,
+            status: dispute.status,
+          }),
+        ],
+      );
+
+      await client.query("COMMIT");
+      transactionStarted = false;
+      res.json({
+        message: "Dispute archived. Its history and supporting document are retained.",
+        archived_at: archived.rows[0].archived_at,
+      });
+    } catch (err) {
+      if (client && transactionStarted) {
+        try {
+          await client.query("ROLLBACK");
+        } catch (rollbackError) {
+          console.error(
+            "[DISPUTE ARCHIVE] rollback failed:",
+            rollbackError.message,
+          );
+        }
+      }
+      next(err);
+    } finally {
+      if (client) client.release();
+    }
+  },
+);
 
 // ── PATCH /api/disputes/:id/claim ──────────────────────────────
 // Optional claim on a shared queue. Blocks only a second staff member's claim.

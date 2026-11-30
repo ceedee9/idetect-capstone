@@ -198,6 +198,8 @@ export function humanizeAuditLog(log) {
       return `Acknowledged a dispute (was "${m.previous_status || "submitted"}")`;
     case "dispute_resolved":
       return `Resolved a ${fmtFieldName(m.dispute_type || "dispute")} as "${m.decision || "—"}"`;
+    case "dispute_archived":
+      return `Archived dispute ${m.reference_no || log.target_id || "—"} (${m.status || "closed"})`;
 
     // ── Callback requests ─────────────────────────────────────
     case "callback_requested":

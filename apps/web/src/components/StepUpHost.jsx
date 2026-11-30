@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { Eye, EyeOff } from "lucide-react";
 import { registerStepUpHost } from "../utils/stepUp";
 
@@ -44,8 +45,8 @@ export default function StepUpHost() {
     }
   }
 
-  return (
-    <div className="fixed inset-0 z-[70] bg-black/40 flex items-center justify-center p-4">
+  return createPortal(
+    <div className="fixed inset-0 z-[110] bg-black/40 flex items-center justify-center p-4">
       <form onSubmit={submit} className="bg-white rounded-2xl shadow-xl w-full max-w-sm p-6 space-y-4">
         <h2 className="font-heading font-bold text-lg text-slate-900">Confirm your password</h2>
         <p className="text-sm text-slate-500">
@@ -81,6 +82,7 @@ export default function StepUpHost() {
           </button>
         </div>
       </form>
-    </div>
+    </div>,
+    document.body,
   );
 }
